@@ -4,7 +4,7 @@ import torch
 from torch.utils.data import Dataset, DataLoader
 from transformers import AutoTokenizer
 
-from constants import *
+from src.constants import *
 
 tokenizer = AutoTokenizer.from_pretrained(
     MODEL_NAME,
@@ -28,18 +28,16 @@ print(distribution)
 
 class TweetDataset(Dataset):
 
-    def __init__(self, dataframe):
-
+    def __init__(self, dataframe, has_labels=True):
         self.texts = dataframe["full_text"].tolist()
-        self.labels = dataframe["label"].tolist()
+        self.has_labels = has_labels
 
-    def __len__(self):
-        return len(self.texts)
+        if has_labels:
+            self.labels = dataframe["label"].tolist()
 
     def __getitem__(self, idx):
 
         text = str(self.texts[idx])
-        label = int(self.labels[idx])
 
         encoding = tokenizer(
             text,
@@ -49,15 +47,18 @@ class TweetDataset(Dataset):
             return_tensors="pt"
         )
 
-        return {
+        item = {
             "input_ids": encoding["input_ids"].flatten(),
-            "attention_mask": encoding["attention_mask"].flatten(),
-            "label": torch.tensor(label, dtype=torch.long)
+            "attention_mask": encoding["attention_mask"].flatten()
         }
 
+        if self.has_labels:
+            item["label"] = torch.tensor(self.labels[idx], dtype=torch.long)
 
-train_dataset = TweetDataset(train_df)
-test_dataset = TweetDataset(test_df)
+        return item
+
+train_dataset = TweetDataset(train_df, has_labels=True)
+test_dataset = TweetDataset(test_df, has_labels=False)
 
 
 def getLoader():

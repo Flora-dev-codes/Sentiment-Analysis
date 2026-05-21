@@ -1,8 +1,8 @@
-from constants import *
-from train import Trainer
-from visualization import MetricsVisualizer
-from dataset import getLoader
-from model import BERTweetClassifier
+from src.constants import *
+from src.train import Trainer
+from src.visualization import MetricsVisualizer
+from src.dataset import getLoader
+from src.model import BERTweetClassifier
 
 
 def main():

@@ -2,12 +2,12 @@ import torch
 import torch.nn as nn
 
 from tqdm import tqdm
-from transformers import AdamW
+from torch.optim import AdamW
 
-from dataset import getLoader
-from utils import calculate_metrics
+from src.dataset import getLoader
+from src.utils import calculate_metrics
 
-from constants import *
+from src.constants import *
 
 
 train_loader, test_loader = getLoader()

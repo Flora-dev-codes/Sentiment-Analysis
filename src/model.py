@@ -2,7 +2,7 @@ import torch.nn as nn
 
 from transformers import AutoModel
 
-from constants import *
+from src.constants import *
 
 
 class BERTweetClassifier(nn.Module):
