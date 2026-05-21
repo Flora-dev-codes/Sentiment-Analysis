@@ -1,44 +1,47 @@
 import pandas as pd
 import torch
 
-from torch.utils.data import Dataset, DataLoader
-from transformers import AutoTokenizer
+from torch.utils.data import (
+    Dataset,
+    DataLoader,
+    WeightedRandomSampler        
+)
 
+from transformers import AutoTokenizer
+from sklearn.model_selection import train_test_split
 from src.constants import *
 
 tokenizer = AutoTokenizer.from_pretrained(
     MODEL_NAME,
     normalization=True
 )
+df = pd.read_csv(CSV_PATH)
 
-# Load already separated train and test datasets
-train_df = pd.read_csv("data/train.csv")
-test_df = pd.read_csv("data/test.csv")
-
-print("\nTRAIN LABEL DISTRIBUTION:\n")
-
+print("\nFULL LABEL DISTRIBUTION:\n")
 distribution = (
-    train_df["label"]
+    df["label"]
     .value_counts(normalize=True)
     * 100
 )
-
 print(distribution)
 
+train_df, test_df = train_test_split(
+    df,
+    test_size=TEST_SIZE,
+    random_state=RANDOM_SEED,
+    stratify=df["label"]
+)
+print("\nTRAIN SIZE:", len(train_df))
+print("TEST SIZE:", len(test_df))
 
 class TweetDataset(Dataset):
 
-    def __init__(self, dataframe, has_labels=True):
+    def __init__(self, dataframe):
         self.texts = dataframe["full_text"].tolist()
-        self.has_labels = has_labels
-
-        if has_labels:
-            self.labels = dataframe["label"].tolist()
+        self.labels = dataframe["label"].tolist()
 
     def __getitem__(self, idx):
-
         text = str(self.texts[idx])
-
         encoding = tokenizer(
             text,
             truncation=True,
@@ -46,29 +49,41 @@ class TweetDataset(Dataset):
             max_length=MAX_LENGTH,
             return_tensors="pt"
         )
-
         item = {
             "input_ids": encoding["input_ids"].flatten(),
             "attention_mask": encoding["attention_mask"].flatten()
         }
-
-        if self.has_labels:
-            item["label"] = torch.tensor(self.labels[idx], dtype=torch.long)
-
+        item["label"] = torch.tensor(
+            self.labels[idx],
+            dtype=torch.long
+        )
         return item
 
-train_dataset = TweetDataset(train_df, has_labels=True)
-test_dataset = TweetDataset(test_df, has_labels=False)
+    def __len__(self):
+        return len(self.texts)
 
+train_dataset = TweetDataset(train_df)
+test_dataset = TweetDataset(test_df)
+
+def getSampler(dataset):
+    labels = torch.tensor(dataset.labels)
+    class_counts = torch.bincount(labels)
+    class_weights = 1.0 / class_counts.float()
+    sample_weights = class_weights[labels]
+    return WeightedRandomSampler(
+        weights=sample_weights,
+        num_samples=len(sample_weights),
+        replacement=True
+    )
 
 def getLoader():
+    sampler = getSampler(train_dataset)      
 
     train_loader = DataLoader(
         train_dataset,
         batch_size=BATCH_SIZE,
-        shuffle=True
+        sampler=sampler,                     
     )
-
     test_loader = DataLoader(
         test_dataset,
         batch_size=BATCH_SIZE,
