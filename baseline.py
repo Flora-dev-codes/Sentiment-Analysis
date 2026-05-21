@@ -1,27 +1,62 @@
-import numpy as np
+import re
+import string
 import pandas as pd
-from sklearn.feature_extraction.text import CountVectorizer
+
+from sklearn.model_selection import train_test_split
+from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.linear_model import LogisticRegression
-from sklearn.metrics import confusion_matrix, f1_score
+from sklearn.metrics import confusion_matrix, f1_score, classification_report
+from src.constants import *
 
-train = pd.read_csv('train.csv',sep=",")
-#test = pd.read_csv('test.csv',sep=",") #With the setup below, the Regression achieves F1 of .5314
+data = pd.read_csv(CSV_PATH)
 
-test = train.sample(frac=0.1) #random sample -> alternates in the region between 49 and 59 for macro F1
-train = train.drop(test.index)
+def preprocess_text(text):
+    text = str(text)
+    text = text.lower()
+    text = re.sub(r"http\\S+|www\\S+|https\\S+", "", text)
+    text = re.sub(r"@\\w+|#\\w+", "", text)
+    text = re.sub(r"\\d+", "", text)
+    text = text.translate(str.maketrans("", "", string.punctuation))
+    text = re.sub(r"\\s+", " ", text).strip()
 
-count_vect = CountVectorizer()
+    return text
 
-trainLabels = np.array(train["label"])
-testLabels = np.array(test["label"])
+data["clean_text"] = data["full_text"].apply(preprocess_text)
+X_train, X_test, y_train, y_test = train_test_split(
+    data["clean_text"],
+    data["label"],
+    test_size=0.20,
+    random_state=RANDOM_SEED,
+    stratify=data["label"]
+)
+tfidf = TfidfVectorizer(
+    stop_words="english",
+    ngram_range=(1, 2),
+    min_df=2,
+    max_df=0.95,
+    sublinear_tf=True,
+    max_features=50000
+)
 
-trainInputs = count_vect.fit_transform(train["full_text"])
-testInputs = count_vect.transform(test["full_text"])
+X_train_tfidf = tfidf.fit_transform(X_train)
+X_test_tfidf = tfidf.transform(X_test)
 
-lr = LogisticRegression(penalty="l1", solver="saga", tol=0.01,random_state=218) # define the model
-lr.fit(trainInputs,trainLabels) # fit the model to the training data
-testPredict = lr.predict(testInputs) # use the model to make predictions
+model = LogisticRegression(
+    solver="saga",
+    penalty="l2",
+    class_weight="balanced",
+    max_iter=2000,
+    random_state=218,
+    n_jobs=-1
+)
 
-print ("Results - Sklearn - LogisticRegression:")
-print (confusion_matrix(testLabels,testPredict))
-print (f1_score(testLabels,testPredict,average='macro'))
+model.fit(X_train_tfidf, y_train)
+y_pred = model.predict(X_test_tfidf)
+
+print("Results - TFIDF + Logistic Regression")
+print("\nConfusion Matrix:")
+print(confusion_matrix(y_test, y_pred))
+print("\nMacro F1 Score:")
+print(f1_score(y_test, y_pred, average="macro"))
+print("\nClassification Report:")
+print(classification_report(y_test, y_pred))
